@@ -201,11 +201,27 @@ def test_kb_script_finds_library(tmp_path, monkeypatch, capsys):
     vid.mkdir(parents=True)
     (vid / "note.md").write_text("note")
     (vid / "transcript.md").write_text("[00:00] words")
+    (vid / "frames").mkdir()
+    (vid / "frames" / "t00m03s.jpg").write_bytes(b"")
     spec = importlib.util.spec_from_file_location("kbmod", router / "scripts" / "kb.py")
     kb = importlib.util.module_from_spec(spec); spec.loader.exec_module(kb)
     monkeypatch.delenv("INSTA2SKILL_LIBRARY", raising=False)
     kb.main(["video", "ABC"])
     out = capsys.readouterr().out
     assert str(vid / "note.md") in out and str(vid / "transcript.md") in out
+    assert f"frames: {vid / 'frames'} (1 images, named by time: t00m03s)" in out
     kb.main(["transcript", "ABC"])
     assert "[00:00] words" in capsys.readouterr().out
+
+
+def test_linkify_citations():
+    from insta2skill.bundle import linkify
+    links = {"DY18KCpspFb": "https://www.instagram.com/reel/DY18KCpspFb/", "DYaU2YNPMoz": "https://x/DYaU2YNPMoz/"}
+    text = ("Do it (DY18KCpspFb, 2026-05-27, 00:12; DYaU2YNPMoz, 2026-05-16). "
+            "Unknown (AAAAAAAAAAA, 2026-01-01). Already [DY18KCpspFb](https://www.instagram.com/reel/DY18KCpspFb/). "
+            "Code only `DY18KCpspFb`, 2026-05-27.")
+    out = linkify(text, links)
+    assert "([DY18KCpspFb](https://www.instagram.com/reel/DY18KCpspFb/), 2026-05-27, 00:12; [DYaU2YNPMoz](https://x/DYaU2YNPMoz/), 2026-05-16)" in out
+    assert "(AAAAAAAAAAA, 2026-01-01)" in out
+    assert out.count("[DY18KCpspFb]") == 2 and "`DY18KCpspFb`" in out
+    assert linkify(out, links) == out  # running twice changes nothing

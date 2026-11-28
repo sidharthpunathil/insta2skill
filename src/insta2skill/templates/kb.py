@@ -48,6 +48,14 @@ def video_file(v, name):
     return f if f and f.exists() else None
 
 
+def frames_line(v):
+    d = video_file(v, "frames")
+    if not d:
+        return "not installed (needs the bundle library)"
+    imgs = sorted(d.glob("*.jpg"))
+    return f"{d} ({len(imgs)} images, named by time: {', '.join(i.stem for i in imgs[:4])}{' ...' if len(imgs) > 4 else ''})"
+
+
 def age(d):
     try:
         days = (date.today() - date.fromisoformat(d)).days
@@ -84,7 +92,8 @@ def video(con, code):
     print(f"{v['title']}\n{v['link']}  {v['date']} ({age(v['date'])})  {v['plays'] or 0:,} plays\n"
           f"tree: {v['tree']}\ntopic: {v['topic_path']}\n"
           f"note: {video_file(v, 'note.md') or v['note']}\n"
-          f"transcript: {video_file(v, 'transcript.md') or 'not installed (needs the bundle library)'}\n\n{v['summary']}\n")
+          f"transcript: {video_file(v, 'transcript.md') or 'not installed (needs the bundle library)'}\n"
+          f"frames: {frames_line(v)}\n\n{v['summary']}\n")
     for t in con.execute("SELECT * FROM tactics WHERE code=?", (code,)):
         flag = f"  [time-sensitive: {t['why']}]" if t["time_sensitive"] else ""
         print(f"## {t['name']}{flag}\n{t['goal']}\n{t['steps']}\ntools: {t['tools']}\nnumbers: {t['numbers']}\n")

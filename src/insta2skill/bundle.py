@@ -12,7 +12,9 @@ Layout of <dir>:
   README.md, install.sh                            how to install into a project or a user folder
 """
 
+import csv
 import json
+import re
 import shutil
 from pathlib import Path
 
@@ -38,12 +40,38 @@ def transcript_md(meta: dict, transcript: dict) -> str:
     return "\n".join(head + ["", *lines]) + "\n"
 
 
+CITE = re.compile(r"(?<![\[\w/`-])([A-Za-z0-9_-]{11})(?=, 20\d\d-\d\d-\d\d)")
+
+
+def linkify(text: str, links: dict) -> str:
+    """Turns citations like (CODE, 2025-06-01) into ([CODE](link), 2025-06-01) for known codes."""
+    return CITE.sub(lambda m: f"[{m[1]}]({links[m[1]]})" if m[1] in links else m[1], text)
+
+
+def linkify_tree(root: Path, links: dict) -> int:
+    """Links citations in every Markdown file under root, leaving SKILL.md frontmatter alone."""
+    n = 0
+    for f in root.rglob("*.md"):
+        if f.name == "transcript.md":
+            continue
+        text = f.read_text()
+        head, body = "", text
+        if f.name == "SKILL.md" and text.startswith("---\n") and "\n---\n" in text[4:]:
+            cut = text.index("\n---\n", 4) + 5
+            head, body = text[:cut], text[cut:]
+        new = linkify(body, links)
+        if new != body:
+            f.write_text(head + new)
+            n += 1
+    return n
+
+
 def build(con, creator: str, dest: Path, name: str = "ebskills", author: str = "") -> Path:
     kb = stages.kb_dir(creator)
     src_skills = kb / "skills"
     if not src_skills.exists():
         raise SystemExit("No skills yet. Run the stages up to `export` first.")
-    nodes, videos, by_node, _ = stages.placement(con, creator)
+    nodes, videos, by_node, paths = stages.placement(con, creator)
     router = skills.skill_name(creator, "playbook")
     master = skills.skill_name(creator, "master")
     dest.mkdir(parents=True, exist_ok=True)
@@ -60,7 +88,8 @@ def build(con, creator: str, dest: Path, name: str = "ebskills", author: str = "
 
     # library: every video's note and transcript, and the knowledge graph
     lib = out / master / "library"
-    notes = 0
+    notes = frames = 0
+    sources = []
     for v in videos:
         folder = kb / "videos" / f"{v.date}_{v.code}"
         if not (folder / "note.md").exists():
@@ -72,7 +101,24 @@ def build(con, creator: str, dest: Path, name: str = "ebskills", author: str = "
             meta = {"title": v.title, "code": v.code, "date": v.date, "link": v.link}
             (target / "transcript.md").write_text(
                 transcript_md(meta, json.loads((folder / "transcript.json").read_text())))
+        images = sorted((folder / "frames").glob("*.jpg")) if (folder / "frames").is_dir() else []
+        if images:
+            (target / "frames").mkdir(exist_ok=True)
+            for img in images:
+                shutil.copy(img, target / "frames" / img.name)
+        frames += len(images)
+        sources.append({"code": v.code, "date": v.date, "posted_utc": v.published_at, "title": v.title,
+                        "link": v.link, "plays": v.plays or "",
+                        "topics": "; ".join(paths.get(n, "") for n in v.nodes),
+                        "note": f"library/videos/{folder.name}/note.md",
+                        "transcript": f"library/videos/{folder.name}/transcript.md" if (target / "transcript.md").exists() else "",
+                        "frames": f"library/videos/{folder.name}/frames/" if images else "",
+                        "frame_count": len(images)})
         notes += 1
+    with open(lib / "sources.csv", "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(sources[0]) if sources else ["code"])
+        w.writeheader()
+        w.writerows(sources)
     graph = kb / "knowledge-graph"
     for f in ("graph.json", "GRAPH_REPORT.md"):
         hits = list(graph.rglob(f)) if graph.exists() else []
@@ -106,9 +152,11 @@ def build(con, creator: str, dest: Path, name: str = "ebskills", author: str = "
     (out / master).mkdir(exist_ok=True)
     (out / master / "SKILL.md").write_text(MASTER.format(
         name=master, who=who, n=len(videos), first=first, last=last, router=router,
-        branches=len(rows), playbooks=len(books), notes=notes,
+        branches=len(rows), playbooks=len(books), notes=notes, frames=frames,
         branch_rows="\n".join(rows), book_rows="\n".join(books),
         loose="\n".join(loose) or "- none", desc=master_description(who, len(videos), first, last, nodes)))
+
+    linked = linkify_tree(out, {v.code: v.link for v in videos if v.link})
 
     # Claude Code plugin and marketplace
     plug = dest / ".claude-plugin"
@@ -130,7 +178,10 @@ def build(con, creator: str, dest: Path, name: str = "ebskills", author: str = "
     (dest / "README.md").write_text(README.format(**fmt))
     (dest / "install.sh").write_text(INSTALL.format(**fmt))
     (dest / "install.sh").chmod(0o755)
-    log(f"bundle: {dest} ({len(rows) + 2} skills, {len(books)} playbooks, {notes} video notes and transcripts)")
+    # frames are hundreds of MB: keep them in the local bundle, out of its git repository
+    (dest / ".gitignore").write_text(".DS_Store\nskills/*/library/videos/*/frames/\n")
+    log(f"bundle: {dest} ({len(rows) + 2} skills, {len(books)} playbooks, {notes} video notes and transcripts, "
+        f"{frames} frames, citations linked in {linked} files)")
     return dest
 
 
@@ -167,7 +218,7 @@ every video is in a topic playbook or listed below, and every video's note and f
 1. This master index: every skill, playbook and video below.
 2. {branches} topic skills (`../<skill>/SKILL.md`): the core principles, procedures, numbers and changes over time for one area.
 3. {playbooks} topic playbooks (`../<skill>/references/playbooks/<topic>.md`): every tactic from every video on one topic, with a dated sources table.
-4. The library (`library/videos/<date>_<code>/`): `note.md` (summary, tactics, rules, numbers) and `transcript.md` (word for word, timestamped) for {notes} videos.
+4. The library (`library/videos/<date>_<code>/`): `note.md` (summary, tactics, rules, numbers), `transcript.md` (word for word, timestamped) for {notes} videos, plus `frames/` (key frames named by time, like `t01m05s.jpg` at 1:05; {frames} in the full local build, left out of git copies).
 5. Search (`../{router}/scripts/kb.py`, Python standard library only) across every video, tactic and platform rule.
 6. The knowledge graph (`library/knowledge-graph/graph.json`, `GRAPH_REPORT.md`): how topics, tools and tactics connect.
 
@@ -175,9 +226,18 @@ every video is in a topic playbook or listed below, and every video's note and f
 
 1. Pick the topic skill or playbook from the tables below and read it. Check: it covers the user's goal.
 2. For a fact it does not have, search: `python3 ../{router}/scripts/kb.py search "<keywords>"`.
-3. Read the best match in full: `python3 ../{router}/scripts/kb.py video CODE` (prints the note and transcript paths), and `transcript CODE` for the exact words.
-4. For what is new or what changed: `latest --days 90` and `rules <platform>`, then compare dates.
-5. Answer with the method, its source as (CODE, YYYY-MM-DD) and how old it is.
+3. Read the best match in full: `python3 ../{router}/scripts/kb.py video CODE` (prints the link and the note, transcript and frames paths), and `transcript CODE` for the exact words.
+4. To see what a video shows (on-screen text, settings, dashboards, prompts), look at the images in its `frames/` folder when it is there. Frame names give the time, so they line up with the transcript. Without frames, use the note, which describes what was on screen.
+5. For what is new or what changed: `latest --days 90` and `rules <platform>`, then compare dates.
+6. Answer with the method, its source as ([CODE](link), YYYY-MM-DD) and how old it is, and give the user the video link so they can watch it.
+
+## Source videos
+
+Every citation in these skills links to the original Instagram video, like
+([DT30VYhDKV2](https://www.instagram.com/reel/DT30VYhDKV2/), 2026-01-23). `library/sources.csv` lists all
+{n} videos with code, date, posting time (UTC), title, link, plays, topics and the paths to the note,
+transcript and frames. Instagram usually needs a login, so read the transcript and frames here instead of
+fetching the link; give the link to the user.
 
 Other search commands: `tactics TOOL`, `timeline YYYY-MM`, `top --by plays`. Run them from this skill's
 folder, or use the full path to `kb.py`.
@@ -213,8 +273,10 @@ skills, {playbooks} topic playbooks, every video's note and transcript, and a se
 2. Open the matching `skills/<skill>/SKILL.md`, then its `references/playbooks/<topic>.md` for full detail.
 3. Search everything: `python3 skills/{router}/scripts/kb.py search "words"`
    (also `latest`, `video CODE`, `transcript CODE`, `tactics TOOL`, `rules PLATFORM`, `timeline YEAR`, `top`).
-4. Each video's note and transcript: `skills/{master}/library/videos/<date>_<code>/`.
-5. Cite sources as (CODE, YYYY-MM-DD) and say how old they are. Prefer newer videos when advice conflicts.
+4. Each video's note, transcript and key frames (images named by time): `skills/{master}/library/videos/<date>_<code>/`.
+   Look at the frames to see what a video shows. `skills/{master}/library/sources.csv` maps every video code to its link.
+5. Cite sources as ([CODE](link), YYYY-MM-DD), say how old they are and give the user the Instagram link.
+   Prefer newer videos when advice conflicts.
    Nothing after {last} is covered.
 
 Paths inside a SKILL.md are relative to that skill's folder.
@@ -223,8 +285,8 @@ Paths inside a SKILL.md are relative to that skill's folder.
 README = """# {name}
 
 {who}: {n} Instagram videos ({first} to {last}) turned into dated agent skills. It has {branches} topic
-skills, {playbooks} topic playbooks, a master index, every video's note and full transcript, and full-text
-search (Python standard library, no installs).
+skills, {playbooks} topic playbooks, a master index, every video's note and full transcript (plus key frames in a local build), and
+full-text search (Python standard library, no installs). Every citation links to the original Instagram video.
 
 ## Use it in Claude Code
 
