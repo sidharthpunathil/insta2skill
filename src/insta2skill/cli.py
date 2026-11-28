@@ -153,7 +153,7 @@ def cmd_doctor(args):
     line(bool(shutil.which("ffmpeg")), "ffmpeg", "brew install ffmpeg")
     line(bool(os.environ.get("SCRAPEBOX_URL") and os.environ.get("SCRAPEBOX_API_KEY"))
          or bool(os.environ.get("INSTAGRAM_SCRAPER_URL")), "instagram scraper configured",
-         "set SCRAPEBOX_URL + SCRAPEBOX_API_KEY or INSTAGRAM_SCRAPER_URL in .env")
+         "set INSTAGRAM_SCRAPER_URL in .env")
     why = asr.available()
     line(why is None, "speech-to-text (Qwen3-ASR on MLX)", why or "")
     line(bool(shutil.which("claude")), "claude CLI (default AI backend)", "or use --ai anthropic / --ai openai")

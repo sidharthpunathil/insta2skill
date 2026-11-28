@@ -1,8 +1,6 @@
-"""Client for omkarcloud/instagram-scraper, reached through Scrapebox or run directly.
+"""Client for omkarcloud/instagram-scraper: GET {INSTAGRAM_SCRAPER_URL}/<path>.
 
-Scrapebox: GET {SCRAPEBOX_URL}/api/scrapers/instagram-scraper/call/<path> with a Bearer key;
-it handles proxy routing (SCRAPEBOX_PROXY=auto tries direct, then proxy pools).
-Direct: GET {INSTAGRAM_SCRAPER_URL}/<path> on a self-hosted copy.
+A private gateway in front of the scraper can be configured through environment variables instead.
 """
 
 import json
@@ -42,7 +40,7 @@ class Scraper:
                 self.headers["X-Scrapebox-Proxy"] = proxy
         else:
             raise ScraperError(
-                "No scraper configured. Set SCRAPEBOX_URL and SCRAPEBOX_API_KEY, or INSTAGRAM_SCRAPER_URL (see .env.example)"
+                "No scraper configured. Set INSTAGRAM_SCRAPER_URL (see .env.example)"
             )
         self.headers["User-Agent"] = USER_AGENT
 

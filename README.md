@@ -1,152 +1,170 @@
 # insta2skill
 
-Turn every video an Instagram creator has posted into a dated knowledge base and a tree of agent skills.
+insta2skill turns everything an Instagram creator has posted into a dated knowledge base and a set of agent skills. It downloads every reel, transcribes it on your Mac, captures the frames where the picture changes, and has an AI study each video. Then it sorts the videos into a topic tree and writes skills that Claude Code, Codex or any other agent can load. Every tactic in them links back to the video it came from and carries that video's date, because platform rules and SEO advice go out of date.
+
+**Before:**
+> A creator's profile with 2,400 reels posted over four years. The tactic you half remember is in one of them. You don't know which one, and you can't tell whether it still works.
+
+**After:**
+> **You:** What does this creator say about finding keywords I almost rank for?
+>
+> **Agent:** Filter Search Console to queries in positions 11 to 20, sort by impressions, and add those exact phrases to the page's title and first paragraph ([CODE](https://www.instagram.com/reel/CODE/), 2025-03-14). That video is 20 months old, so check the Search Console menus before you follow it.
+
+(An illustrative answer. Real answers cite real videos.)
+
+A first full run on one creator's 2,413 reels produced 13 topic skills, 80 topic playbooks, a router skill, and a search index over 2,867 step-by-step tactics and 1,725 dated platform rules.
+
+## What makes the skills useful
+
+1. **Every fact has a date and a link.** Citations look like `([CODE](https://www.instagram.com/reel/CODE/), 2025-03-14)`, and every skill tells the agent to show that link whenever it uses the fact.
+2. **Newer beats older.** When two videos disagree, the skills follow the newer one and say the advice changed. Time-sensitive tactics older than 12 months are flagged for checking.
+3. **Nothing is summarized away.** Each topic playbook covers every video on its topic. The master skill lists the few videos that sit in no playbook, and every video's note and full transcript ships with the skills.
+4. **The agent can see the video.** Key frames are kept with each transcript and named by time (`t01m05s.jpg` is the frame at 1:05), so an agent can read on-screen text, settings and prompts that were never said out loud.
+5. **Search is code.** `scripts/kb.py` (standard library only) searches every video, tactic and rule, so the agent reads search results instead of loading thousands of notes.
+
+## Installation
+
+Requirements: macOS on Apple Silicon (for local speech to text), Python 3.12+, `ffmpeg` and `uv`.
 
 ```sh
-insta2skill run <user>
+brew install ffmpeg uv
+uv sync --extra asr          # Qwen3-ASR on MLX for local speech to text
+cp .env.example .env         # then fill in the scraper settings
+uv run insta2skill doctor
 ```
 
-It finds every reel, downloads it, transcribes it on your Mac with word timestamps, grabs the frames where the picture changes, and has an AI study each video together with its caption and frames. It then sorts everything into a knowledge tree, builds a knowledge graph, and writes one agent skill per branch of the tree, plus a router skill that searches the whole collection. Every tactic carries the date of the video it came from, because platform rules, ranking and SEO advice change.
+### Getting the videos
 
-## What you get
+insta2skill reads Instagram through [omkarcloud/instagram-scraper](https://github.com/omkarcloud/instagram-scraper). Run the scraper and point insta2skill at it:
 
-`data/<creator>/kb/` holds:
+```sh
+INSTAGRAM_SCRAPER_URL=http://localhost:8000    # in .env
+```
 
-| Path | Contents |
-|---|---|
-| `README.md`, `AGENTS.md` | how a person or an agent should find their way around |
-| `tree.md` | the knowledge tree: branches, topics, subtopics, video counts and date spans |
-| `timeline.md` | every video by month, oldest first, so you can see advice change |
-| `whats-new.md` | the last 90 days |
-| `rules.md` | dated statements about platform rules and every time-sensitive tactic, by platform |
-| `stats.md` | plays, likes and comments: top videos, by branch, by content type, by month |
-| `videos/<date>_<code>/` | `note.md` (tactics with steps, tools, numbers, quotes, on-screen text, transcript), `analysis.json`, `transcript.json`, `metadata.json`, `frames/` |
-| `skills/<creator>-playbook/` | router skill with `scripts/kb.py` and the search database |
-| `skills/<creator>-<branch>/` | one skill per branch: `SKILL.md`, `references/topics/*.md`, `references/timeline.md`, `references/videos.md`, `evals/evals.json` |
-| `knowledge-graph/graphify-out/` | `graph.json` (plus `graph.html` and `GRAPH_REPORT.md` when graphify is installed) |
-| `kb.sqlite` | full-text search over transcripts, tactics and rules, plus every stats snapshot |
+Videos download straight from Instagram's CDN. Stored links expire after a few days, so a download that hits a 403 or a connection reset fetches fresh links for that post and tries again. When the scraper returns a stripped page (no dates, no video links, no next cursor), insta2skill asks again, so a bad answer never ends discovery early or overwrites good data. Instagram rate limits heavy use; when it does, stop the run and resume it later from the same page.
+
+### AI backends
+
+| `--ai` | How it runs | Setup |
+|---|---|---|
+| `claude` (default) | `claude -p` with structured output; reads frames with its Read tool | `claude` on PATH |
+| `anthropic` | Messages API, frames sent inline | `ANTHROPIC_API_KEY`, optional `ANTHROPIC_BASE_URL` |
+| `openai` | any OpenAI-compatible `/chat/completions` | `OPENAI_API_KEY`, optional `OPENAI_BASE_URL`, `OPENAI_MODEL` |
+
+By default Sonnet studies each video and places it in the tree, and Opus designs the tree and writes the skills. `--model` and `--skill-model` change those. When a base URL points somewhere other than the provider's own host, the key is also sent as `Authorization: Bearer`, so gateways and proxies work.
+
+## Usage
+
+Build the knowledge base for one creator:
+
+```sh
+uv run insta2skill run <user>
+```
+
+To try the pipeline on a few videos first, add `--limit 3`; a later run without it processes the rest. To fetch and transcribe everything before spending anything on AI, run `--steps download,transcribe,frames` first.
 
 Install the skills into Claude Code:
 
 ```sh
-insta2skill export <user> --to ~/.claude/skills
+uv run insta2skill export <user> --to ~/.claude/skills
 ```
 
-Then ask Claude things like "what does this creator say about Search Console regex filters?" or "what changed in their advice this year?". The router skill picks the branch skill, and for anything else it runs `scripts/kb.py`:
+Then ask in plain language: "what does this creator say about Search Console regex filters?" or "what changed in their advice this year?". The router skill picks the right topic skill, and for anything else it searches:
 
 ```sh
 python3 scripts/kb.py search "regex search console"
 python3 scripts/kb.py latest --days 90
-python3 scripts/kb.py video CODE
+python3 scripts/kb.py video CODE          # link, note, transcript and frames for one video
+python3 scripts/kb.py transcript CODE     # the full timestamped transcript
 python3 scripts/kb.py rules google
 python3 scripts/kb.py top --by plays
-python3 scripts/kb.py transcript CODE
 ```
 
 ### A bundle for any project or agent
 
-`insta2skill bundle` writes a self-contained folder: every skill, a master skill that indexes all of them (each topic playbook with its video count and dates, plus the videos that sit in no playbook), every video's note, timestamped transcript and key frames, the knowledge graph, `AGENTS.md` for other agents, and a Claude Code plugin manifest. Without `--name`, the bundle is named `<user>-skills`. Key frames stay in the local folder; the bundle's `.gitignore` keeps them out of git.
+`insta2skill bundle` writes one self-contained folder you can drop into any project or hand to any agent:
 
 ```sh
-insta2skill bundle <user> --to my-skills --name my-skills
+uv run insta2skill bundle <user> --to my-skills --name my-skills
 my-skills/install.sh --user --link                # every project, through ~/.claude/skills
 my-skills/install.sh --project ../my-app          # one project, in its .claude/skills
 claude plugin marketplace add ./my-skills && claude plugin install my-skills@my-skills   # or as a plugin
 ```
 
-Every citation in the bundle links to its source video, and every skill, `AGENTS.md` and the bundle README carry the rule that an answer shows the video link for each fact it gives. `library/sources.csv` in the master skill maps every video code to its link.
+The bundle holds:
 
-The `--link` install makes symlinks, so running `bundle` again updates every project at once. Don't use the user install and the plugin together, or each skill shows up twice.
+- every skill, plus a master skill that indexes all of them, with each playbook's video count and date range
+- each video's note, timestamped transcript and key frames
+- `sources.csv`, mapping every video code to its date, title, link and files
+- the knowledge graph
+- `AGENTS.md` and `CLAUDE.md` with the same rules, for Codex, Cursor and other agents
+- a Claude Code plugin and marketplace manifest
 
-## Quick start
+Without `--name`, the bundle is named `<user>-skills`. Key frames stay in the local folder; the bundle's `.gitignore` keeps them out of git. The `--link` install makes symlinks, so running `bundle` again updates every project at once. Don't combine the user install with the plugin, or each skill shows up twice.
+
+### Keeping it current
 
 ```sh
-brew install ffmpeg uv
-uv sync --extra asr          # Qwen3-ASR on MLX for local speech to text (Apple Silicon)
-cp .env.example .env         # then fill in the scraper settings
-uv run insta2skill doctor
-uv run insta2skill run <user>
+uv run insta2skill sync <user>
 ```
 
-The default AI backend is the `claude` CLI: Sonnet studies each video and places it in the tree, and Opus designs the tree and writes the skills. `--model` and `--skill-model` change those choices, and `--ai anthropic` or `--ai openai` use an API key instead (see below).
+`sync` reads from the newest reel and stops at the first page with nothing new. It processes the new videos, places them in the existing tree, and rewrites only the playbooks and skills whose videos changed; each one's input is fingerprinted, so unchanged skills cost nothing. `stats-refresh` records today's plays, likes and comments for every reel, so `stats.md` can show which videos are still growing. To redesign the tree from scratch, run `insta2skill stage <user> tree skills export --rebuild-tree`.
 
-## Getting the videos
+### Pause and resume
 
-insta2skill reads Instagram through [omkarcloud/instagram-scraper](https://github.com/omkarcloud/instagram-scraper). Run it one of two ways:
-
-- **Through Scrapebox.** Set `SCRAPEBOX_URL` and `SCRAPEBOX_API_KEY`. Calls go to `/api/scrapers/instagram-scraper/call/...`, and `SCRAPEBOX_PROXY` picks the proxy route for each call (`auto` tries a direct connection first, then the proxy pools). A read-scope API key is enough.
-- **Self-hosted.** Run the scraper yourself and set `INSTAGRAM_SCRAPER_URL=http://localhost:8000`.
-
-Videos download straight from Instagram's CDN. Stored links expire after a few days, so a download that hits a 403 fetches fresh links for that post and tries again.
-
-The free proxy route sometimes answers with a stripped page: no dates, no video links and no next cursor. insta2skill spots that and asks again, so a bad answer never ends discovery early or gets stored over good data.
-
-## Pause, resume and the queue
-
-Everything is resumable. All state lives in `data/insta2skill.db` (SQLite, WAL mode):
-
-- `creators` keeps the discovery cursor for each feed, saved after every page, so a stopped run picks up at the same page.
-- `videos` holds every reel with its full scraper record. `stats` adds a row of plays, likes and comments for every video at every sync, so you can see how a video's numbers grew.
-- `jobs` is the queue: one row per video per step (`download`, `transcribe`, `frames`, `analyze`). A finished step queues the next one. A failed step retries with backoff (30 s, 60 s, 120 s) and is marked failed after 4 tries.
-- `tree_nodes` and `video_nodes` hold the knowledge tree and where each video sits in it.
+Every step is resumable. Discovery saves its cursor after each page, and each video moves through a queue of jobs (`download`, `transcribe`, `frames`, `analyze`), each retried with backoff.
 
 ```sh
-insta2skill pause <user>    # from any terminal: finish the current jobs, then stop
-insta2skill resume <user>   # continue where it stopped
+insta2skill pause <user>      # from any terminal: finish the current jobs, then stop
+insta2skill resume <user>     # continue where it stopped
 insta2skill status <user> --errors
-insta2skill retry <user>    # re-queue failed jobs
+insta2skill retry <user>      # re-queue failed jobs
 ```
 
-Ctrl-C once does the same as `pause`. Pressing it again stops immediately, and the next run puts the interrupted jobs back in the queue. A lock file stops two runs from working on the same creator.
+Ctrl-C once does the same as `pause`; a second Ctrl-C stops immediately, and the next run puts the interrupted jobs back in the queue. A lock file stops two runs from working on the same creator. When the AI usage limit is reached, the run puts its jobs back and stops cleanly, and `scripts/session.sh` waits and continues, so long runs can go unattended overnight (see [docs/phase-two.md](docs/phase-two.md)).
 
-To fetch and transcribe everything before spending anything on AI:
+## How it works
 
-```sh
-insta2skill run <user> --steps download,transcribe,frames
-insta2skill run <user>      # later: analysis, tree, graph, skills, export
-```
-
-To try the whole pipeline on a few videos first, use `--limit 3`. A later run without `--limit` processes the rest.
-
-## Keeping it current
-
-```sh
-insta2skill sync <user>
-```
-
-`sync` reads from the newest reel and stops at the first page with nothing new. It processes the new videos, places them in the existing tree, and rewrites only the skills whose branch changed. Each skill's input is fingerprinted, so unchanged skills cost nothing. To design the tree again from scratch, run `insta2skill stage <user> tree skills export --rebuild-tree`.
-
-## How the skills are built
+1. **Discover.** Page through the reels tab (and with `--include-posts`, the posts grid, including carousels) and store every post's full scraper record.
+2. **Download and transcribe.** Fetch each video and transcribe it locally with word timestamps.
+3. **Frames.** Capture a frame at each scene change, so on-screen text, menus and results are kept.
+4. **Analyze.** The AI reads the caption, transcript and frames, and writes a structured note: tactics with steps, tools and numbers, platform rules, quotes, what the frames show, and whether each tactic is time-sensitive.
+5. **Tree and graph.** The AI designs a topic tree (branches, topics, subtopics) and places every video in it. A knowledge graph links topics, tools and tactics.
+6. **Skills.** One skill per branch, a playbook per topic, a router skill with the search database, and dated overview files: `tree.md`, `timeline.md`, `whats-new.md`, `rules.md` and `stats.md`.
 
 The skill format follows Anthropic's *Complete Guide to Building Skills for Claude* and the lessons in Uber's post on evaluating a million skill invocations a month:
 
-- **Progressive disclosure.** Each skill's frontmatter is a few hundred characters. `SKILL.md` stays under 500 lines, and the full detail for every topic lives in `references/topics/*.md`, which the agent reads only when it needs them.
-- **Descriptions that trigger.** Each description says what the skill does and when to use it, names the creator and the phrases users say, ends with a "Not for ..." line, stays under 1024 characters, and contains no angle brackets. Skill names are kebab-case and never contain "claude" or "anthropic".
-- **Procedures an agent can follow.** Numbered steps, one objective per step, exact settings and numbers, how to check each step worked, and a troubleshooting table of problem, cause and fix.
-- **Dates first.** Each skill opens with a section on checking dates: follow the newer video when two disagree, give the date with any advice, and treat time-sensitive tactics older than 12 months as unverified.
-- **Code for lookups.** Search runs in `scripts/kb.py` (standard library only), so the agent reads search results instead of loading every note.
-- **Nothing lost.** Reference files are generated from the per-video analyses, so every tactic, step and number is in a skill even if the AI-written `SKILL.md` leaves it out.
-- **Topic playbooks.** Each of the tree's topics also gets `references/playbooks/<topic>.md`, written from all of that topic's material with no cap: every tactic with its steps, a numbers table, a dated "What changed over time" list, and a sources table with each video's posting time in UTC. The branch `SKILL.md` links to them.
-- **Evals and a linter.** Each skill ships `evals/evals.json` with prompts that should trigger it, near misses that should not, and functional tests with facts the answer must include. A linter checks the guide's hard rules plus numbered steps, a troubleshooting section, citations and links to reference files. A skill that fails gets one fix pass.
+- **Progressive disclosure.** Frontmatter stays a few hundred characters, `SKILL.md` stays under 500 lines, and full detail lives in `references/`, which the agent reads only when it needs it.
+- **Descriptions that trigger.** Each description says what the skill does and when to use it, names the phrases users say, ends with a "Not for ..." line, stays under 1024 characters and has no angle brackets. Skill names are kebab-case and never contain "claude" or "anthropic".
+- **Procedures an agent can follow.** Numbered steps with one objective each, exact settings and numbers, a way to check each step worked, and a troubleshooting table of problem, cause and fix.
+- **Evals and a linter.** Each skill ships `evals/evals.json` with prompts that should trigger it, near misses that should not, and functional tests listing facts the answer must include. A linter checks the hard rules; a skill that fails gets one fix pass.
 
 ### Writing the skills with agents
 
-The default `skills` stage writes each `SKILL.md` with one model call. For large creators you can hand the writing to coding agents (for example Claude Code subagents) instead:
+The `skills` and `playbooks` stages write with one model call each. For large creators, coding agents such as Claude Code subagents can write them instead, which gives longer playbooks:
 
-1. `insta2skill stage <user> skills-prep` writes each branch's references and an agent brief at `skills/<name>/_work/brief.md`.
-2. An agent reads the brief and writes `description.txt`, `body.md` and `evals.json` next to it, running the linter until it passes.
-3. `insta2skill stage <user> playbooks-prep` writes a brief in `skills/<name>/_playbooks_work/` for each topic whose videos changed since its playbook was written. An agent writes each playbook to the path the brief names, and `playbooks-finish` records it and adds the dated sources table.
-4. `insta2skill stage <user> playbooks-finish skills-finish export` adds the dated sources tables, assembles every `SKILL.md`, builds the router and the search database, and exports.
+1. `insta2skill stage <user> skills-prep playbooks-prep` writes an agent brief for each branch skill (`skills/<name>/_work/brief.md`) and for each topic whose videos changed (`skills/<name>/_playbooks_work/`).
+2. An agent reads each brief and writes the files it names, running the linter until it passes.
+3. `insta2skill stage <user> playbooks-finish skills-finish export` records each playbook, adds the dated sources tables, assembles every `SKILL.md`, and builds the router and the search database.
 
-## AI backends
+## Output
 
-| `--ai` | How it runs | Setup |
-|---|---|---|
-| `claude` (default) | `claude -p` with structured output; reads video frames with its Read tool | `claude` on PATH |
-| `anthropic` | Messages API, frames sent inline | `ANTHROPIC_API_KEY`, optional `ANTHROPIC_BASE_URL` |
-| `openai` | any OpenAI-compatible `/chat/completions` | `OPENAI_API_KEY`, optional `OPENAI_BASE_URL`, `OPENAI_MODEL` |
+`data/<user>/kb/` holds:
 
-When a base URL points somewhere other than the provider's own host, the key is also sent as `Authorization: Bearer`, so gateways and proxies work.
+| Path | Contents |
+|---|---|
+| `README.md`, `AGENTS.md` | how a person or an agent finds their way around |
+| `tree.md` | the topic tree with video counts and date spans |
+| `timeline.md`, `whats-new.md` | every video by month, and the last 90 days |
+| `rules.md` | dated platform rules and every time-sensitive tactic, by platform |
+| `stats.md` | top videos by plays, likes and comments, by branch, type and month, and which ones are still growing |
+| `videos/<date>_<code>/` | `note.md`, `analysis.json`, `transcript.json`, `metadata.json`, `frames/` |
+| `skills/<user>-playbook/` | router skill with `scripts/kb.py` and the search database |
+| `skills/<user>-<branch>/` | one skill per branch: `SKILL.md`, `references/topics/`, `references/playbooks/`, `evals/evals.json` |
+| `knowledge-graph/` | `graph.json`, plus `graph.html` and `GRAPH_REPORT.md` when graphify is installed |
+| `kb.sqlite` | full-text search over videos, tactics and rules, plus every stats snapshot |
+
+All pipeline state lives in `data/insta2skill.db` (SQLite in WAL mode): discovery cursors, every post with its stats history, the job queue, and the topic tree.
 
 ## Commands
 
@@ -169,8 +187,8 @@ insta2skill doctor
 
 - Downloads, transcription and frame capture run on your machine.
 - Captions, transcripts and frames go only to the AI backend you choose.
-- The AI study of each video is the main cost. Running `--steps download,transcribe,frames` first, then `--limit` to check the output, keeps surprises small. The end of each run reports the number of AI calls and, with the claude CLI, the cost.
-- Use it on content you have the right to study, and check before you share an export: it contains the creator's transcripts and frames.
+- The AI study of each video is the main cost. Run `--steps download,transcribe,frames` first, then `--limit` to check the output. Each run ends with its number of AI calls and, with the claude CLI, its cost.
+- Use it on content you have the right to study, and check before you share an export or a bundle: it contains the creator's transcripts and frames.
 
 ## Roadmap
 
