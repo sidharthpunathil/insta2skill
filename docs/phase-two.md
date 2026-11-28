@@ -1,19 +1,19 @@
 # Phase two
 
-Phase one built the knowledge base for @edward.builds: 2,412 analyzed videos (2022-11-25 to 2026-11-26), 13 branch skills, 80 topic playbooks, a router skill with full-text search, and the knowledge graph. It is in `data/edward.builds/kb/`. Phase two closes the gaps from the README's TODO list. The work is split into sessions you can run one at a time, for example one per night.
+Phase one builds a creator's knowledge base: every video analyzed, branch skills, topic playbooks, a router skill with full-text search, and the knowledge graph, in `data/<user>/kb/`. Phase two closes the gaps from the README's TODO list. The work is split into sessions you can run one at a time, for example one per night.
 
 ## How sessions work
 
 ```sh
 cd ~/Documents/Projects/insta2skill
-nohup caffeinate -i scripts/session.sh <session> edward.builds >> data/logs/session.log 2>&1 &
+nohup caffeinate -i scripts/session.sh <session> <user> >> data/logs/session.log 2>&1 &
 tail -f data/logs/session.log
 ```
 
-- Each session is independent and resumable. Stop it with `uv run insta2skill pause edward.builds` and start the same command again later; it continues from the SQLite queue.
+- Each session is independent and resumable. Stop it with `uv run insta2skill pause <user>` and start the same command again later; it continues from the SQLite queue.
 - **AI usage limit:** when the subscription limit is reached, the run puts the current jobs back, stops cleanly and writes `data/.usage-limit`. The session script then waits 30 minutes, re-queues and continues, for up to about 20 hours. A session started at night finishes on its own even if the limit only resets in the morning.
 - `caffeinate -i` keeps the Mac awake while the session runs. Keep it on power, and leave the lid open unless an external display is connected.
-- Check progress any time: `uv run insta2skill status edward.builds`.
+- Check progress any time: `uv run insta2skill status <user>`.
 
 ## The sessions
 
@@ -28,15 +28,15 @@ Run them in this order. Each one can be its own night. The `frames` session is k
 
 `all` runs the four in order in one go. Run `stats` again whenever you want another data point for growth (weekly works well).
 
-After `skills`, install with `uv run insta2skill export edward.builds --to ~/.claude/skills`.
+After `skills`, install with `uv run insta2skill export <user> --to ~/.claude/skills`.
 
 ### About the `skills` session
 
 It writes each changed playbook with one `claude -p` call (Sonnet), unattended. In phase one the playbooks were written by Claude Code subagents with a second pass to expand them, which gave longer playbooks. For that quality again, use the agent route in a Claude Code session instead of the `skills` session:
 
-1. `uv run insta2skill stage edward.builds skills-prep` and `playbooks-prep`.
+1. `uv run insta2skill stage <user> skills-prep` and `playbooks-prep`.
 2. One Sonnet subagent per brief writes the outputs. Tell them not to condense, and that naming Claude or Anthropic in content is fine (only skill names avoid those words).
-3. `uv run insta2skill stage edward.builds playbooks-finish skills-finish export`.
+3. `uv run insta2skill stage <user> playbooks-finish skills-finish export`.
 
 Before it places new videos, the `tree` stage records a fingerprint for every playbook that has none yet (the phase-one playbooks). After that, `playbooks` and `playbooks-prep` rewrite only the topics whose videos changed.
 

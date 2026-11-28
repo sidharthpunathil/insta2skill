@@ -219,8 +219,8 @@ def main(argv=None):
     s.add_argument("--to", help="skills directory, e.g. ~/.claude/skills")
     s = sub.add_parser("bundle", help="write a self-contained skills bundle (plugin, master skill, transcripts, AGENTS.md)")
     s.add_argument("user")
-    s.add_argument("--to", required=True, help="bundle folder, e.g. ./ebskills")
-    s.add_argument("--name", default="ebskills", help="plugin and marketplace name")
+    s.add_argument("--to", required=True, help="bundle folder, e.g. ./my-skills")
+    s.add_argument("--name", default="", help="plugin and marketplace name (default <user>-skills)")
     s.add_argument("--author", help="author name for the plugin manifest")
     sub.add_parser("doctor", help="check tools, scraper and AI backend")
 

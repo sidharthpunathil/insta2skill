@@ -3,7 +3,7 @@
 #   1. fetch everything (discovery of reels + posts grid, download, transcribe, frames), looping until done
 #   2. analyze every video, then tree, graph, skills and export
 #   3. retry anything that failed, once
-# Usage: scripts/overnight.sh edward.builds   (keeps the Mac awake with caffeinate)
+# Usage: scripts/overnight.sh <user>   (keeps the Mac awake with caffeinate)
 set -u
 USER_NAME="${1:?usage: overnight.sh <username>}"
 cd "$(dirname "$0")/.."

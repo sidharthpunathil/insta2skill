@@ -6,7 +6,7 @@
 # start it again later. When the AI usage limit is reached, the run stops cleanly, this script
 # waits 30 minutes, re-queues the jobs and continues, until the work is done.
 # Start it in the background and keep the Mac awake:
-#   nohup caffeinate -i scripts/session.sh frames edward.builds >> data/logs/session.log 2>&1 &
+#   nohup caffeinate -i scripts/session.sh frames <user> >> data/logs/session.log 2>&1 &
 set -u
 SESSION="${1:?usage: session.sh <fetch|stats|tree|skills|all|frames> <username>}"
 U="${2:?usage: session.sh <session> <username>}"

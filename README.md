@@ -3,7 +3,7 @@
 Turn every video an Instagram creator has posted into a dated knowledge base and a tree of agent skills.
 
 ```sh
-insta2skill run edward.builds
+insta2skill run <user>
 ```
 
 It finds every reel, downloads it, transcribes it on your Mac with word timestamps, grabs the frames where the picture changes, and has an AI study each video together with its caption and frames. It then sorts everything into a knowledge tree, builds a knowledge graph, and writes one agent skill per branch of the tree, plus a router skill that searches the whole collection. Every tactic carries the date of the video it came from, because platform rules, ranking and SEO advice change.
@@ -29,29 +29,29 @@ It finds every reel, downloads it, transcribes it on your Mac with word timestam
 Install the skills into Claude Code:
 
 ```sh
-insta2skill export edward.builds --to ~/.claude/skills
+insta2skill export <user> --to ~/.claude/skills
 ```
 
-Then ask Claude things like "what does Edward Sturm say about Search Console regex filters?" or "what changed in his Instagram advice this year?". The router skill picks the branch skill, and for anything else it runs `scripts/kb.py`:
+Then ask Claude things like "what does this creator say about Search Console regex filters?" or "what changed in their advice this year?". The router skill picks the branch skill, and for anything else it runs `scripts/kb.py`:
 
 ```sh
 python3 scripts/kb.py search "regex search console"
 python3 scripts/kb.py latest --days 90
-python3 scripts/kb.py video DLdc7-KM3ux
+python3 scripts/kb.py video CODE
 python3 scripts/kb.py rules google
 python3 scripts/kb.py top --by plays
-python3 scripts/kb.py transcript DLdc7-KM3ux
+python3 scripts/kb.py transcript CODE
 ```
 
 ### A bundle for any project or agent
 
-`insta2skill bundle` writes a self-contained folder: every skill, a master skill that indexes all of them (each topic playbook with its video count and dates, plus the videos that sit in no playbook), every video's note and timestamped transcript, the knowledge graph, `AGENTS.md` for other agents, and a Claude Code plugin manifest.
+`insta2skill bundle` writes a self-contained folder: every skill, a master skill that indexes all of them (each topic playbook with its video count and dates, plus the videos that sit in no playbook), every video's note, timestamped transcript and key frames, the knowledge graph, `AGENTS.md` for other agents, and a Claude Code plugin manifest. Without `--name`, the bundle is named `<user>-skills`. Key frames stay in the local folder; the bundle's `.gitignore` keeps them out of git.
 
 ```sh
-insta2skill bundle edward.builds --to ebskills
-ebskills/install.sh --user --link                 # every project, through ~/.claude/skills
-ebskills/install.sh --project ../my-app           # one project, in its .claude/skills
-claude plugin marketplace add ./ebskills && claude plugin install ebskills@ebskills   # or as a plugin
+insta2skill bundle <user> --to my-skills --name my-skills
+my-skills/install.sh --user --link                # every project, through ~/.claude/skills
+my-skills/install.sh --project ../my-app          # one project, in its .claude/skills
+claude plugin marketplace add ./my-skills && claude plugin install my-skills@my-skills   # or as a plugin
 ```
 
 Every citation in the bundle links to its source video, and every skill, `AGENTS.md` and the bundle README carry the rule that an answer shows the video link for each fact it gives. `library/sources.csv` in the master skill maps every video code to its link.
@@ -65,7 +65,7 @@ brew install ffmpeg uv
 uv sync --extra asr          # Qwen3-ASR on MLX for local speech to text (Apple Silicon)
 cp .env.example .env         # then fill in the scraper settings
 uv run insta2skill doctor
-uv run insta2skill run edward.builds
+uv run insta2skill run <user>
 ```
 
 The default AI backend is the `claude` CLI: Sonnet studies each video and places it in the tree, and Opus designs the tree and writes the skills. `--model` and `--skill-model` change those choices, and `--ai anthropic` or `--ai openai` use an API key instead (see below).
@@ -91,10 +91,10 @@ Everything is resumable. All state lives in `data/insta2skill.db` (SQLite, WAL m
 - `tree_nodes` and `video_nodes` hold the knowledge tree and where each video sits in it.
 
 ```sh
-insta2skill pause edward.builds    # from any terminal: finish the current jobs, then stop
-insta2skill resume edward.builds   # continue where it stopped
-insta2skill status edward.builds --errors
-insta2skill retry edward.builds    # re-queue failed jobs
+insta2skill pause <user>    # from any terminal: finish the current jobs, then stop
+insta2skill resume <user>   # continue where it stopped
+insta2skill status <user> --errors
+insta2skill retry <user>    # re-queue failed jobs
 ```
 
 Ctrl-C once does the same as `pause`. Pressing it again stops immediately, and the next run puts the interrupted jobs back in the queue. A lock file stops two runs from working on the same creator.
@@ -102,8 +102,8 @@ Ctrl-C once does the same as `pause`. Pressing it again stops immediately, and t
 To fetch and transcribe everything before spending anything on AI:
 
 ```sh
-insta2skill run edward.builds --steps download,transcribe,frames
-insta2skill run edward.builds      # later: analysis, tree, graph, skills, export
+insta2skill run <user> --steps download,transcribe,frames
+insta2skill run <user>      # later: analysis, tree, graph, skills, export
 ```
 
 To try the whole pipeline on a few videos first, use `--limit 3`. A later run without `--limit` processes the rest.
@@ -111,10 +111,10 @@ To try the whole pipeline on a few videos first, use `--limit 3`. A later run wi
 ## Keeping it current
 
 ```sh
-insta2skill sync edward.builds
+insta2skill sync <user>
 ```
 
-`sync` reads from the newest reel and stops at the first page with nothing new. It processes the new videos, places them in the existing tree, and rewrites only the skills whose branch changed. Each skill's input is fingerprinted, so unchanged skills cost nothing. To design the tree again from scratch, run `insta2skill stage edward.builds tree skills export --rebuild-tree`.
+`sync` reads from the newest reel and stops at the first page with nothing new. It processes the new videos, places them in the existing tree, and rewrites only the skills whose branch changed. Each skill's input is fingerprinted, so unchanged skills cost nothing. To design the tree again from scratch, run `insta2skill stage <user> tree skills export --rebuild-tree`.
 
 ## How the skills are built
 
@@ -159,7 +159,7 @@ insta2skill stats-refresh <user>                     # record today's plays, lik
 insta2skill stage <user> tree graph skills export [--rebuild-tree]
 insta2skill stage <user> playbooks | skills-prep | skills-finish | playbooks-prep | playbooks-finish
 insta2skill export <user> [--to ~/.claude/skills]
-insta2skill bundle <user> --to DIR [--name ebskills] [--author NAME]
+insta2skill bundle <user> --to DIR [--name NAME] [--author NAME]
 insta2skill doctor
 ```
 
@@ -172,21 +172,11 @@ insta2skill doctor
 - The AI study of each video is the main cost. Running `--steps download,transcribe,frames` first, then `--limit` to check the output, keeps surprises small. The end of each run reports the number of AI calls and, with the claude CLI, the cost.
 - Use it on content you have the right to study, and check before you share an export: it contains the creator's transcripts and frames.
 
-## TODO: next version
+## Roadmap
 
-Phase two ran on 2026-11-28 against @edward.builds: 2,413 analyzed videos (2022-11-25 to 2026-11-26). The `tree` session placed the one new video, only the playbook and branch skill it touched were rewritten (by Sonnet subagents, with an expansion pass), and the 14 skills were exported and installed. Instagram rate limited the scraper for most of the day, so these were left for the next version:
-
-- [ ] **Finish the posts grid** (`fetch`). Paging stopped on rate limits; it resumes from the saved page.
-- [ ] **Process the 25 waiting posts** (`fetch`). 20 are queued (3 of them new reels found by `stats`) and 5 failed on rate limits; `fetch` re-queues the failed ones first. Then run `tree` and the skills route again.
-- [ ] **Stats over time** (`stats`). The 2026-11-28 pass recorded about 660 reels (back to mid 2025) before Instagram answered 401; it resumes from its saved page. Run it again weekly for growth data. `SCRAPEBOX_PROXY=auto` (direct first) pages about 25 times faster than the free proxy pool while Instagram allows it.
-
-Parked, not in the plan for now:
-
-- **Sharper frames** (`frames`). 960 videos hit the old cap of 8 frames at 540 px, and 530 more got only 1 to 3 frames because text overlays and scrolling do not count as scene changes. See [docs/phase-two.md](docs/phase-two.md#later-sharper-frames) for the measurements and the planned hybrid picker.
-- **Better speech recognition** (not built). Split on silence instead of fixed 100-second windows, and pass a glossary of tool names as context.
-- **Fact-level coverage checks for playbooks** (not built). The current check proves every video is cited, not that every tactic made it in.
-
-Run the sessions one at a time when Instagram is not rate limiting (`scripts/session.sh fetch|stats|tree|skills <user>`); [docs/phase-two.md](docs/phase-two.md) explains each one.
+- **Sharper frames.** A hybrid frame picker (scene changes plus at least one frame every few seconds, grabbed just after each cut, up to 20 frames at 720 px), so text overlays and screen recordings are read in full. The `frames` session and `redo <user> frames --capped N` exist; see [docs/phase-two.md](docs/phase-two.md#later-sharper-frames).
+- **Better speech recognition.** Split audio at silences instead of fixed 100-second windows, and pass a glossary of tool names as context.
+- **Fact-level playbook checks.** Compare each playbook with the per-video tactics and list the ones it leaves out. Today's check proves every video is cited, not that every tactic made it in.
 
 ## Development
 

@@ -75,7 +75,7 @@ def test_lint(tmp_path):
     (tmp_path / "references").mkdir()
     (tmp_path / "references" / "a.md").write_text("x")
     good = "# T\n\n1. Step (DXs4k6nD3V6, 2026-04-29)\n\nSee references/a.md\n\n## Troubleshooting\n"
-    assert skills.lint("edward-builds-seo", "Does X. Use when Y.", good, tmp_path) == []
+    assert skills.lint("some-creator-seo", "Does X. Use when Y.", good, tmp_path) == []
     errs = skills.lint("Claude Skill", "a <b>", good.replace("references/a.md", "references/missing.md"), tmp_path)
     assert any("bad name" in e for e in errs) and any("angle" in e for e in errs) and any("missing" in e for e in errs)
     assert skills.skill_name("anthropic.fan", "SEO tips") == "x-fan-seo-tips"
@@ -136,7 +136,7 @@ def test_playbook_change_detection(con, tmp_path, monkeypatch, capsys):
     from insta2skill import stages
 
     skills_dir = tmp_path / "kb" / "skills"
-    out = skills_dir / "edward-builds-seo" / "references" / "playbooks" / "titles.md"
+    out = skills_dir / "some-creator-seo" / "references" / "playbooks" / "titles.md"
     out.parent.mkdir(parents=True)
     out.write_text("old playbook")
     topic = {"name": "Titles", "description": "d"}
@@ -152,23 +152,23 @@ def test_playbook_change_detection(con, tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(stages, "playbook_brief", lambda *a, **k: "brief")
     monkeypatch.setattr(skills, "sources_table", lambda v: "\n\n## Sources (every video on this topic)\n")
 
-    stages.adopt_playbooks(con, "edward.builds")  # what the tree stage does first
-    assert db.stage_fingerprint(con, "edward.builds", "playbook:x") == "v1"
-    stages.prep_playbooks(con, "edward.builds")
+    stages.adopt_playbooks(con, "some.creator")  # what the tree stage does first
+    assert db.stage_fingerprint(con, "some.creator", "playbook:x") == "v1"
+    stages.prep_playbooks(con, "some.creator")
     assert not (out.parent.parent.parent / "_playbooks_work").exists()
 
     state["fp"] = "v2"  # the tree stage placed a new video in this topic
-    stages.prep_playbooks(con, "edward.builds")
+    stages.prep_playbooks(con, "some.creator")
     brief = out.parent.parent.parent / "_playbooks_work" / "titles.md"
     assert brief.exists()
 
     os.utime(out, (0, 0))  # agent has not rewritten it yet
-    stages.finish_playbooks(con, "edward.builds")
-    assert db.stage_fingerprint(con, "edward.builds", "playbook:x") == "v1" and brief.exists()
+    stages.finish_playbooks(con, "some.creator")
+    assert db.stage_fingerprint(con, "some.creator", "playbook:x") == "v1" and brief.exists()
 
     out.write_text("new playbook — rewritten")
-    stages.finish_playbooks(con, "edward.builds")
-    assert db.stage_fingerprint(con, "edward.builds", "playbook:x") == "v2"
+    stages.finish_playbooks(con, "some.creator")
+    assert db.stage_fingerprint(con, "some.creator", "playbook:x") == "v2"
     assert not brief.exists() and not brief.parent.exists()
     assert out.read_text().startswith("new playbook, rewritten") and "## Sources" in out.read_text()
 

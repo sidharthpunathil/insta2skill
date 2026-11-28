@@ -2,7 +2,7 @@
 
 ## Goal
 
-Give an AI agent everything a creator has taught in short videos, in a form it can search and trust: who said it, when, with what steps and numbers, and whether it is likely out of date. The first target is @edward.builds (Edward Sturm), whose reels cover SEO, growth tactics and AI tools. His paid course, Compact Keywords, was turned into skills earlier with course2skill; this tool covers the free, fast-moving short-form side.
+Give an AI agent everything a creator has taught in short videos, in a form it can search and trust: who said it, when, with what steps and numbers, and whether it is likely out of date. It suits creators who teach in short, fast-moving videos, such as SEO, growth and AI-tool reels, where advice goes out of date quickly.
 
 ## Pipeline
 
@@ -40,7 +40,7 @@ The per-video schema is in `analyze.py`. The fields that matter most for staying
 - `tactics[]`: name, goal, every step in order with exact settings, tools, numbers, the second in the video, and `time_sensitive` with a reason. A tactic is time-sensitive when it depends on a platform feature, policy, ranking behaviour, price or UI.
 - `policy_notes[]`: statements about how a platform works right now, with the platform and the second in the video.
 - `claims[]` typed as stat, policy, algorithm, result, opinion or prediction.
-- `on_screen[]`: what the frames show that the audio does not say. Edward often shows a regex, a menu path or a result on screen.
+- `on_screen[]`: what the frames show that the audio does not say. Creators often show a regex, a menu path or a result on screen.
 
 ### Tree
 
