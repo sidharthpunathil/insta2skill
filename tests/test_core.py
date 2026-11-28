@@ -225,3 +225,13 @@ def test_linkify_citations():
     assert "(AAAAAAAAAAA, 2026-01-01)" in out
     assert out.count("[DY18KCpspFb]") == 2 and "`DY18KCpspFb`" in out
     assert linkify(out, links) == out  # running twice changes nothing
+
+
+def test_add_link_rule():
+    from insta2skill.bundle import add_link_rule
+    body = "## Critical\n\n- Every fact.\n- Say the date when you give advice, like X.\n- When two videos disagree."
+    out = add_link_rule(body)
+    lines = out.splitlines()
+    assert lines[4].startswith("- Show the source video's link") and lines[5].startswith("- When two")
+    assert add_link_rule(out) == out
+    assert add_link_rule("no section") == "no section"

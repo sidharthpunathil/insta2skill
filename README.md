@@ -54,6 +54,8 @@ ebskills/install.sh --project ../my-app           # one project, in its .claude/
 claude plugin marketplace add ./ebskills && claude plugin install ebskills@ebskills   # or as a plugin
 ```
 
+Every citation in the bundle links to its source video, and every skill, `AGENTS.md` and the bundle README carry the rule that an answer shows the video link for each fact it gives. `library/sources.csv` in the master skill maps every video code to its link.
+
 The `--link` install makes symlinks, so running `bundle` again updates every project at once. Don't use the user install and the plugin together, or each skill shows up twice.
 
 ## Quick start

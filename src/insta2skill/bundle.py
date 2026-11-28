@@ -48,6 +48,21 @@ def linkify(text: str, links: dict) -> str:
     return CITE.sub(lambda m: f"[{m[1]}]({links[m[1]]})" if m[1] in links else m[1], text)
 
 
+LINK_RULE = "- Show the source video's link with every fact, tactic or number you give, like ([CODE](https://www.instagram.com/reel/CODE/), 2025-06-01), so the user can watch it. Citations here already carry their links: keep them in your answer. If you only have a code, `kb.py video CODE` prints the link."
+
+
+def add_link_rule(text: str) -> str:
+    """Puts the show-the-link rule after the date rule in a skill's "check the date" section."""
+    if "Show the source video's link" in text:
+        return text
+    lines = text.split("\n")
+    for i, line in enumerate(lines):
+        if line.startswith("- Say the date when you give advice"):
+            lines.insert(i + 1, LINK_RULE)
+            return "\n".join(lines)
+    return text
+
+
 def linkify_tree(root: Path, links: dict) -> int:
     """Links citations in every Markdown file under root, leaving SKILL.md frontmatter alone."""
     n = 0
@@ -60,6 +75,8 @@ def linkify_tree(root: Path, links: dict) -> int:
             cut = text.index("\n---\n", 4) + 5
             head, body = text[:cut], text[cut:]
         new = linkify(body, links)
+        if f.name == "SKILL.md":
+            new = add_link_rule(new)
         if new != body:
             f.write_text(head + new)
             n += 1
@@ -175,6 +192,7 @@ def build(con, creator: str, dest: Path, name: str = "ebskills", author: str = "
     fmt = dict(name=name, who=who, n=len(videos), first=first, last=last, master=master, router=router,
                branches=len(rows), playbooks=len(books), creator=creator)
     (dest / "AGENTS.md").write_text(AGENTS.format(**fmt))
+    (dest / "CLAUDE.md").write_text("@AGENTS.md\n")  # Claude Code opened in this folder reads the same rules
     (dest / "README.md").write_text(README.format(**fmt))
     (dest / "install.sh").write_text(INSTALL.format(**fmt))
     (dest / "install.sh").chmod(0o755)
@@ -275,8 +293,15 @@ skills, {playbooks} topic playbooks, every video's note and transcript, and a se
    (also `latest`, `video CODE`, `transcript CODE`, `tactics TOOL`, `rules PLATFORM`, `timeline YEAR`, `top`).
 4. Each video's note, transcript and key frames (images named by time): `skills/{master}/library/videos/<date>_<code>/`.
    Look at the frames to see what a video shows. `skills/{master}/library/sources.csv` maps every video code to its link.
-5. Cite sources as ([CODE](link), YYYY-MM-DD), say how old they are and give the user the Instagram link.
-   Prefer newer videos when advice conflicts.
+5. Cite sources as ([CODE](link), YYYY-MM-DD) and say how old they are. Prefer newer videos when advice conflicts.
+
+## Rule: show the video link wherever you show knowledge
+
+Every fact, tactic, number, quote or summary you give from this knowledge base must carry the link to the
+video it came from, like ([DT30VYhDKV2](https://www.instagram.com/reel/DT30VYhDKV2/), 2026-01-23). This
+applies to answers, lists, tables, summaries, plans and documents you write from it. The citations in these
+files already carry their links: keep them. If you only have a code, get the link from
+`python3 skills/{router}/scripts/kb.py video CODE` or `skills/{master}/library/sources.csv`.
    Nothing after {last} is covered.
 
 Paths inside a SKILL.md are relative to that skill's folder.
@@ -317,6 +342,14 @@ loads skills from. Search works anywhere Python 3 runs:
 python3 skills/{router}/scripts/kb.py search "search console regex"
 python3 skills/{router}/scripts/kb.py transcript CODE
 ```
+
+## Rule: every answer shows its video link
+
+Wherever knowledge from this bundle is shown (answers, lists, tables, summaries, plans, documents), each fact
+carries the link to the Instagram video it came from, like
+([DT30VYhDKV2](https://www.instagram.com/reel/DT30VYhDKV2/), 2026-01-23), so you can watch the source. Every
+skill states this rule, and every citation in the files already has its link. `skills/{master}/library/sources.csv`
+lists the link for all {n} videos.
 
 ## Dates matter
 

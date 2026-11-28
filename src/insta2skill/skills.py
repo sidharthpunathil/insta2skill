@@ -27,6 +27,7 @@ FRESHNESS = """## Critical: check the date of everything
 
 - Every fact here comes from a dated video. Platforms change their rules, ranking and UI often.
 - Say the date when you give advice, like "as of 2025-06 ({code_hint})".
+- Show the source video's link with every fact, tactic or number you give, like ([CODE](https://www.instagram.com/reel/CODE/), 2025-06-01), so the user can watch it. Citations here already carry their links: keep them in your answer. If you only have a code, `kb.py video CODE` prints the link.
 - When two videos disagree, follow the newer one and mention that the advice changed.
 - Treat time-sensitive tactics older than 12 months as unverified: tell the user to check them first.
 - Nothing after {as_of} is covered. Say so when the user asks about newer changes."""
