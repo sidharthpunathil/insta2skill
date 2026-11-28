@@ -155,20 +155,18 @@ insta2skill doctor
 - The AI study of each video is the main cost. Running `--steps download,transcribe,frames` first, then `--limit` to check the output, keeps surprises small. The end of each run reports the number of AI calls and, with the claude CLI, the cost.
 - Use it on content you have the right to study, and check before you share an export: it contains the creator's transcripts and frames.
 
-## TODO: phase two
+## TODO: next version
 
-The first full build of @edward.builds covers 2,412 analyzed videos (2022-11-25 to 2026-11-26). These gaps remain. The work is split into unattended sessions you can run one per night (`scripts/session.sh fetch|stats|tree|skills <user>`); [docs/phase-two.md](docs/phase-two.md) explains each one.
+Phase two ran on 2026-11-28 against @edward.builds: 2,413 analyzed videos (2022-11-25 to 2026-11-26). The `tree` session placed the one new video, only the playbook and branch skill it touched were rewritten (by Sonnet subagents, with an expansion pass), and the 14 skills were exported and installed. Instagram rate limited the scraper for most of the day, so these were left for the next version:
 
-Code is done for the first five; they have not been run yet.
-
-- [ ] **Finish the posts grid** (`fetch`). Paging through the posts grid stopped when the scraper was rate limited; the reels tab is complete.
-- [ ] **Process the 19 waiting posts** (`fetch`): 10 image posts and 9 videos. The 9 videos failed because their links point at a far CDN host that resets the connection; a reset now fetches fresh links. 10 of the 19 have no posting date until they are processed, since the posts grid feed does not include one.
-- [ ] **Every carousel slide** (`fetch`). Video slides are transcribed and framed, and image slides go to the analysis.
-- [ ] **Stats over time** (`stats`). `insta2skill stats-refresh <user>` records a new count per reel, and `stats.md` shows what kept growing.
-- [ ] **Incremental rebuild** (`tree`, then `skills`). New and re-analyzed videos are placed in the tree, and only the playbooks and skills whose videos changed are rewritten.
+- [ ] **Finish the posts grid** (`fetch`). Paging stopped on rate limits; it resumes from the saved page.
+- [ ] **Process the 22 waiting posts** (`fetch`). 17 are queued and 5 failed on rate limits; `fetch` re-queues the failed ones first. Then run `tree` and the skills route again.
+- [ ] **Stats over time** (`stats`). Started 2026-11-28; if it did not finish, it resumes from its saved page. Run it again weekly for growth data.
 - [ ] **Later: sharper frames** (`frames`, kept for the future). 960 videos hit the old cap of 8 frames at 540 px, and 530 more got only 1 to 3 frames because text overlays and scrolling do not count as scene changes. See [docs/phase-two.md](docs/phase-two.md#later-sharper-frames) for the measurements and the planned hybrid picker.
 - [ ] **Better speech recognition** (not built). Split on silence instead of fixed 100-second windows, and pass a glossary of tool names as context.
 - [ ] **Fact-level coverage checks for playbooks** (not built). The current check proves every video is cited, not that every tactic made it in.
+
+Run the sessions one at a time when Instagram is not rate limiting (`scripts/session.sh fetch|stats|tree|skills <user>`); [docs/phase-two.md](docs/phase-two.md) explains each one.
 
 ## Development
 
