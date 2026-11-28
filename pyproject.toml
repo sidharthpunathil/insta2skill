@@ -1,0 +1,23 @@
+[project]
+name = "insta2skill"
+version = "0.1.0"
+description = "Turn a creator's Instagram videos into a dated knowledge base and a tree of agent skills."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.optional-dependencies]
+asr = ["mlx-qwen3-asr[aligner]>=0.4", "soundfile", "numpy"]
+
+[project.scripts]
+insta2skill = "insta2skill.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
