@@ -160,8 +160,8 @@ insta2skill doctor
 Phase two ran on 2026-11-28 against @edward.builds: 2,413 analyzed videos (2022-11-25 to 2026-11-26). The `tree` session placed the one new video, only the playbook and branch skill it touched were rewritten (by Sonnet subagents, with an expansion pass), and the 14 skills were exported and installed. Instagram rate limited the scraper for most of the day, so these were left for the next version:
 
 - [ ] **Finish the posts grid** (`fetch`). Paging stopped on rate limits; it resumes from the saved page.
-- [ ] **Process the 22 waiting posts** (`fetch`). 17 are queued and 5 failed on rate limits; `fetch` re-queues the failed ones first. Then run `tree` and the skills route again.
-- [ ] **Stats over time** (`stats`). Started 2026-11-28; if it did not finish, it resumes from its saved page. Run it again weekly for growth data.
+- [ ] **Process the 25 waiting posts** (`fetch`). 20 are queued (3 of them new reels found by `stats`) and 5 failed on rate limits; `fetch` re-queues the failed ones first. Then run `tree` and the skills route again.
+- [ ] **Stats over time** (`stats`). The 2026-11-28 pass recorded about 660 reels (back to mid 2025) before Instagram answered 401; it resumes from its saved page. Run it again weekly for growth data. `SCRAPEBOX_PROXY=auto` (direct first) pages about 25 times faster than the free proxy pool while Instagram allows it.
 
 Parked, not in the plan for now:
 
