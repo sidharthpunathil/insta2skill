@@ -40,7 +40,21 @@ python3 scripts/kb.py latest --days 90
 python3 scripts/kb.py video DLdc7-KM3ux
 python3 scripts/kb.py rules google
 python3 scripts/kb.py top --by plays
+python3 scripts/kb.py transcript DLdc7-KM3ux
 ```
+
+### A bundle for any project or agent
+
+`insta2skill bundle` writes a self-contained folder: every skill, a master skill that indexes all of them (each topic playbook with its video count and dates, plus the videos that sit in no playbook), every video's note and timestamped transcript, the knowledge graph, `AGENTS.md` for other agents, and a Claude Code plugin manifest.
+
+```sh
+insta2skill bundle edward.builds --to ebskills
+ebskills/install.sh --user --link                 # every project, through ~/.claude/skills
+ebskills/install.sh --project ../my-app           # one project, in its .claude/skills
+claude plugin marketplace add ./ebskills && claude plugin install ebskills@ebskills   # or as a plugin
+```
+
+The `--link` install makes symlinks, so running `bundle` again updates every project at once. Don't use the user install and the plugin together, or each skill shows up twice.
 
 ## Quick start
 
@@ -143,6 +157,7 @@ insta2skill stats-refresh <user>                     # record today's plays, lik
 insta2skill stage <user> tree graph skills export [--rebuild-tree]
 insta2skill stage <user> playbooks | skills-prep | skills-finish | playbooks-prep | playbooks-finish
 insta2skill export <user> [--to ~/.claude/skills]
+insta2skill bundle <user> --to DIR [--name ebskills] [--author NAME]
 insta2skill doctor
 ```
 

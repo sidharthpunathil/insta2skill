@@ -133,6 +133,13 @@ def cmd_export(args):
         stages.install(user, Path(args.to).expanduser())
 
 
+def cmd_bundle(args):
+    from . import bundle
+    user = clean_username(args.user)
+    con = db.connect()
+    bundle.build(con, user, Path(args.to).expanduser().resolve(), name=args.name, author=args.author or "")
+
+
 def cmd_doctor(args):
     import os
 
@@ -210,6 +217,11 @@ def main(argv=None):
     s = sub.add_parser("export", help="write the knowledge base folder; --to installs the skills")
     s.add_argument("user")
     s.add_argument("--to", help="skills directory, e.g. ~/.claude/skills")
+    s = sub.add_parser("bundle", help="write a self-contained skills bundle (plugin, master skill, transcripts, AGENTS.md)")
+    s.add_argument("user")
+    s.add_argument("--to", required=True, help="bundle folder, e.g. ./ebskills")
+    s.add_argument("--name", default="ebskills", help="plugin and marketplace name")
+    s.add_argument("--author", help="author name for the plugin manifest")
     sub.add_parser("doctor", help="check tools, scraper and AI backend")
 
     args = p.parse_args(argv)
@@ -227,7 +239,7 @@ def dispatch(args):
     if args.cmd == "sync":
         return cmd_run(args, sync=True)
     return {"stats-refresh": cmd_stats_refresh, "pause": cmd_pause, "status": cmd_status, "retry": cmd_retry, "redo": cmd_redo, "stage": cmd_stage,
-            "export": cmd_export, "doctor": cmd_doctor}[args.cmd](args)
+            "export": cmd_export, "bundle": cmd_bundle, "doctor": cmd_doctor}[args.cmd](args)
 
 
 if __name__ == "__main__":

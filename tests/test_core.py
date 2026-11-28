@@ -171,3 +171,41 @@ def test_playbook_change_detection(con, tmp_path, monkeypatch, capsys):
     assert db.stage_fingerprint(con, "edward.builds", "playbook:x") == "v2"
     assert not brief.exists() and not brief.parent.exists()
     assert out.read_text().startswith("new playbook, rewritten") and "## Sources" in out.read_text()
+
+
+def test_transcript_md():
+    from insta2skill.bundle import transcript_md
+    out = transcript_md({"title": "T", "code": "ABC", "date": "2026-01-02", "link": "L"},
+                        {"segments": [{"start": 0, "text": " hi "}, {"start": 65.4, "text": "there"}, {"start": 70, "text": " "}]})
+    assert out.splitlines()[0] == "# Transcript: T"
+    assert "[00:00] hi" in out and "[01:05] there" in out and "[01:10]" not in out
+    assert "hello" in transcript_md({"code": "X"}, {"text": "hello", "segments": []})
+
+
+def test_kb_script_finds_library(tmp_path, monkeypatch, capsys):
+    """kb.py run from a bundle prints the note and transcript paths from the master's library."""
+    import sqlite3
+    import shutil as sh
+    tpl = Path(__file__).parent.parent / "src" / "insta2skill" / "templates" / "kb.py"
+    router = tmp_path / "skills" / "x-playbook"
+    (router / "scripts").mkdir(parents=True)
+    (router / "assets").mkdir()
+    sh.copy(tpl, router / "scripts" / "kb.py")
+    con = sqlite3.connect(router / "assets" / "kb.sqlite")
+    con.execute("CREATE TABLE videos (code, date, title, summary, link, plays, likes, comments, tree, topic_path, note)")
+    con.execute("CREATE TABLE tactics (code, name, goal, steps, tools, numbers, time_sensitive, why)")
+    con.execute("CREATE TABLE rules (code, date, platform, note)")
+    con.execute("INSERT INTO videos VALUES ('ABC', '2026-01-02', 'T', 'S', 'L', 1, 1, 1, 't', 'p', 'videos/2026-01-02_ABC/note.md')")
+    con.commit(); con.close()
+    vid = tmp_path / "skills" / "x-master" / "library" / "videos" / "2026-01-02_ABC"
+    vid.mkdir(parents=True)
+    (vid / "note.md").write_text("note")
+    (vid / "transcript.md").write_text("[00:00] words")
+    spec = importlib.util.spec_from_file_location("kbmod", router / "scripts" / "kb.py")
+    kb = importlib.util.module_from_spec(spec); spec.loader.exec_module(kb)
+    monkeypatch.delenv("INSTA2SKILL_LIBRARY", raising=False)
+    kb.main(["video", "ABC"])
+    out = capsys.readouterr().out
+    assert str(vid / "note.md") in out and str(vid / "transcript.md") in out
+    kb.main(["transcript", "ABC"])
+    assert "[00:00] words" in capsys.readouterr().out

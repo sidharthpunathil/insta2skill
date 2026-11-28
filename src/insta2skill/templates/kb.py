@@ -4,6 +4,7 @@
   python3 scripts/kb.py search "regex search console"   full-text search, newest first
   python3 scripts/kb.py latest [--days 90]              what the creator taught recently
   python3 scripts/kb.py video CODE                      everything about one video
+  python3 scripts/kb.py transcript CODE                 the video's full timestamped transcript
   python3 scripts/kb.py tactics TOOL_OR_WORD            tactics that use a tool or word
   python3 scripts/kb.py rules [PLATFORM]                dated platform rules and policy notes
   python3 scripts/kb.py timeline [YYYY or YYYY-MM]      videos by month
@@ -11,6 +12,8 @@
 
 Every row shows its date: platforms change, so prefer the newest source and say how old it is.
 The database is assets/kb.sqlite next to this script, or the path in INSTA2SKILL_KB.
+Per-video notes and transcripts come from a sibling skill's library/ folder when one is
+installed (a bundle's master skill), or from the path in INSTA2SKILL_LIBRARY.
 """
 
 import os
@@ -27,6 +30,22 @@ def connect():
     con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     con.row_factory = sqlite3.Row
     return con
+
+
+def library():
+    """The folder holding videos/<date>_<code>/note.md and transcript.md, if any."""
+    if os.environ.get("INSTA2SKILL_LIBRARY"):
+        return Path(os.environ["INSTA2SKILL_LIBRARY"])
+    for lib in sorted(Path(__file__).resolve().parents[2].glob("*/library")):
+        if (lib / "videos").is_dir():
+            return lib
+    return None
+
+
+def video_file(v, name):
+    lib = library()
+    f = lib / Path(v["note"]).parent / name if lib and v["note"] else None
+    return f if f and f.exists() else None
 
 
 def age(d):
@@ -63,7 +82,9 @@ def video(con, code):
     if not v:
         sys.exit("unknown code")
     print(f"{v['title']}\n{v['link']}  {v['date']} ({age(v['date'])})  {v['plays'] or 0:,} plays\n"
-          f"tree: {v['tree']}\ntopic: {v['topic_path']}\nnote: {v['note']}\n\n{v['summary']}\n")
+          f"tree: {v['tree']}\ntopic: {v['topic_path']}\n"
+          f"note: {video_file(v, 'note.md') or v['note']}\n"
+          f"transcript: {video_file(v, 'transcript.md') or 'not installed (needs the bundle library)'}\n\n{v['summary']}\n")
     for t in con.execute("SELECT * FROM tactics WHERE code=?", (code,)):
         flag = f"  [time-sensitive: {t['why']}]" if t["time_sensitive"] else ""
         print(f"## {t['name']}{flag}\n{t['goal']}\n{t['steps']}\ntools: {t['tools']}\nnumbers: {t['numbers']}\n")
@@ -97,6 +118,16 @@ def timeline(con, prefix=""):
         print(f"  {r['date']} {r['code']} {r['title']}")
 
 
+def transcript(con, code):
+    v = con.execute("SELECT * FROM videos WHERE code=?", (code,)).fetchone()
+    if not v:
+        sys.exit("unknown code")
+    f = video_file(v, "transcript.md")
+    if not f:
+        sys.exit("no transcript installed: it ships in the bundle's library/ folder")
+    print(f.read_text())
+
+
 def top(con, by="plays"):
     by = by if by in ("plays", "likes", "comments") else "plays"
     for r in con.execute(f"SELECT * FROM videos ORDER BY {by} DESC LIMIT 25"):
@@ -116,6 +147,8 @@ def main(argv):
         latest(con, int(opt("--days", 90)))
     elif cmd == "video" and rest:
         video(con, rest[0])
+    elif cmd == "transcript" and rest:
+        transcript(con, rest[0])
     elif cmd == "tactics" and rest:
         tactics(con, " ".join(rest))
     elif cmd == "rules":
