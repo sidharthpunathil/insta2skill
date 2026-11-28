@@ -126,3 +126,48 @@ def test_pick_frames_new_cap():
     times = [i * 1.6 for i in range(1, 60)]
     picked = pick_frames(times, 100.0)
     assert len(picked) == 20 and picked[0] == 0.5
+
+
+def test_playbook_change_detection(con, tmp_path, monkeypatch, capsys):
+    """Old playbooks are adopted before new videos arrive; only changed topics get briefs, and
+    finish records a playbook only once an agent has rewritten it."""
+    import os
+    from types import SimpleNamespace
+    from insta2skill import stages
+
+    skills_dir = tmp_path / "kb" / "skills"
+    out = skills_dir / "edward-builds-seo" / "references" / "playbooks" / "titles.md"
+    out.parent.mkdir(parents=True)
+    out.write_text("old playbook")
+    topic = {"name": "Titles", "description": "d"}
+    vids = [SimpleNamespace(date="2026-01-01")]
+    state = {"fp": "v1"}
+
+    def jobs(con, creator):
+        fresh = out.exists() and db.stage_fingerprint(con, creator, "playbook:x") == state["fp"]
+        yield topic, vids, out, "playbook:x", state["fp"], not fresh
+
+    monkeypatch.setattr(stages, "playbook_jobs", jobs)
+    monkeypatch.setattr(stages, "kb_dir", lambda c: tmp_path / "kb")
+    monkeypatch.setattr(stages, "playbook_brief", lambda *a, **k: "brief")
+    monkeypatch.setattr(skills, "sources_table", lambda v: "\n\n## Sources (every video on this topic)\n")
+
+    stages.adopt_playbooks(con, "edward.builds")  # what the tree stage does first
+    assert db.stage_fingerprint(con, "edward.builds", "playbook:x") == "v1"
+    stages.prep_playbooks(con, "edward.builds")
+    assert not (out.parent.parent.parent / "_playbooks_work").exists()
+
+    state["fp"] = "v2"  # the tree stage placed a new video in this topic
+    stages.prep_playbooks(con, "edward.builds")
+    brief = out.parent.parent.parent / "_playbooks_work" / "titles.md"
+    assert brief.exists()
+
+    os.utime(out, (0, 0))  # agent has not rewritten it yet
+    stages.finish_playbooks(con, "edward.builds")
+    assert db.stage_fingerprint(con, "edward.builds", "playbook:x") == "v1" and brief.exists()
+
+    out.write_text("new playbook — rewritten")
+    stages.finish_playbooks(con, "edward.builds")
+    assert db.stage_fingerprint(con, "edward.builds", "playbook:x") == "v2"
+    assert not brief.exists() and not brief.parent.exists()
+    assert out.read_text().startswith("new playbook, rewritten") and "## Sources" in out.read_text()

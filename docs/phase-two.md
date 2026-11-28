@@ -38,7 +38,7 @@ It writes each changed playbook with one `claude -p` call (Sonnet), unattended. 
 2. One Sonnet subagent per brief writes the outputs. Tell them not to condense, and that naming Claude or Anthropic in content is fine (only skill names avoid those words).
 3. `uv run insta2skill stage edward.builds playbooks-finish skills-finish export`.
 
-A playbook that already exists and has no recorded fingerprint is adopted, not rewritten, so the first `skills` run rewrites only topics whose videos changed in phase two.
+Before it places new videos, the `tree` stage records a fingerprint for every playbook that has none yet (the phase-one playbooks). After that, `playbooks` and `playbooks-prep` rewrite only the topics whose videos changed.
 
 ## What changed in the code for phase two
 

@@ -22,23 +22,18 @@ from .config import slug, creator_dir, log, mmss
 def run(stage: str, con, creator: str, ai: AI, stop=lambda: False, rebuild_tree=False):
     log(f"== {stage} ==")
     if stage == "tree":
+        adopt_playbooks(con, creator)  # before new videos change what the topics hold
         tree.build(con, creator, ai, rebuild=rebuild_tree, stop=stop)
     elif stage == "graph":
         graph.build(con, creator, kb_dir(creator) / "knowledge-graph")
     elif stage == "skills":
         build_skills(con, creator, ai, stop)
     elif stage == "playbooks-prep":
-        nodes, videos, by_node, _ = placement(con, creator)
-        for b in skills.tree_with_children(nodes):
-            for brief, out, n, size in skills.playbook_briefs(creator, b, by_node, kb_dir(creator) / "skills", videos[0].date):
-                print(f"{n}\t{size}\t{brief}\t{out}")
+        prep_playbooks(con, creator)
     elif stage == "playbooks":
         build_playbooks(con, creator, ai, stop)
     elif stage == "playbooks-finish":
-        nodes, videos, by_node, _ = placement(con, creator)
-        for b in skills.tree_with_children(nodes):
-            for m in skills.finish_playbooks(creator, b, by_node, kb_dir(creator) / "skills"):
-                log(f"playbook missing: {m}")
+        finish_playbooks(con, creator)
     elif stage in ("skills-prep", "skills-finish"):
         build_skills(con, creator, ai, stop, mode=stage.split("-")[1])
     elif stage == "export":
@@ -261,35 +256,105 @@ def build_skills(con, creator, ai: AI | None, stop=lambda: False, mode="ai"):
     log(f"skills: {len(made) + 1} skills in {out_root}")
 
 
-def build_playbooks(con, creator, ai: AI, stop=lambda: False):
-    """Unattended playbooks: one model call per topic whose videos changed. A playbook written
-    earlier (for example by an agent) is adopted the first time instead of being rewritten."""
-    nodes, videos, by_node, _ = placement(con, creator)
+def playbook_jobs(con, creator):
+    """Every topic playbook as (topic, videos, out file, stage key, fingerprint, needs writing)."""
+    nodes, _, by_node, _ = placement(con, creator)
     root = kb_dir(creator) / "skills"
     for b in skills.tree_with_children(nodes):
         for t in b["children"]:
-            if stop():
-                return
             vids = skills.topic_videos(t, by_node)
             if not vids:
                 continue
             out = root / skills.skill_name(creator, b["name"]) / "references" / "playbooks" / f"{slug(t['name'])}.md"
             stage = f"playbook:{out.parent.parent.parent.name}/{out.stem}"
             fp = corpus.fingerprint(vids, skills.PLAYBOOK_SPEC)
-            old = db.stage_fingerprint(con, creator, stage)
-            if out.exists() and (old == fp or old is None):
-                if old is None:
-                    db.stage_done(con, creator, stage, fp)
-                continue
-            log(f"playbooks: writing {out.parent.parent.parent.name}/{out.name} from {len(vids)} videos")
-            out.parent.mkdir(parents=True, exist_ok=True)
-            brief = skills.PLAYBOOK_SPEC.format(
-                creator=creator, topic=t["name"], description=t["description"], skill=out.parent.parent.parent.name,
-                count=len(vids), date_from=vids[-1].date, as_of=vids[0].date, out=out.name,
-                material=skills.digest(vids))
-            text = ai.ask(brief + "\n\nReply with the playbook Markdown only, no preamble. Do not condense.")
-            out.write_text(text.strip().replace("\u2014", ",").replace("\u2013", "-") + skills.sources_table(vids))
+            fresh = out.exists() and db.stage_fingerprint(con, creator, stage) == fp
+            yield t, vids, out, stage, fp, not fresh
+
+
+def adopt_playbooks(con, creator):
+    """Record the fingerprint of every playbook written before fingerprints were kept, as it stands
+    now. The tree stage calls this before placing new videos, so a topic that gains videos is
+    rewritten later instead of being adopted with them."""
+    n = 0
+    for _, _, out, stage, fp, _ in playbook_jobs(con, creator):
+        if out.exists() and db.stage_fingerprint(con, creator, stage) is None:
             db.stage_done(con, creator, stage, fp)
+            n += 1
+    if n:
+        log(f"playbooks: adopted {n} existing playbooks as current")
+
+
+def playbook_brief(creator, t, vids, out, full_path=False):
+    return skills.PLAYBOOK_SPEC.format(
+        creator=creator, topic=t["name"], description=t["description"], skill=out.parent.parent.parent.name,
+        count=len(vids), date_from=vids[-1].date, as_of=vids[0].date, out=out if full_path else out.name,
+        material=skills.digest(vids))
+
+
+def clean_playbook(text):
+    text = text.strip().replace(" \u2014 ", ", ").replace("\u2014", ", ")
+    return text.replace(" \u2013 ", " - ").replace("\u2013", "-")
+
+
+def build_playbooks(con, creator, ai: AI, stop=lambda: False):
+    """Unattended playbooks: one model call per topic whose videos changed."""
+    adopt_playbooks(con, creator)
+    for t, vids, out, stage, fp, needed in playbook_jobs(con, creator):
+        if stop():
+            return
+        if not needed:
+            continue
+        log(f"playbooks: writing {out.parent.parent.parent.name}/{out.name} from {len(vids)} videos")
+        out.parent.mkdir(parents=True, exist_ok=True)
+        text = ai.ask(playbook_brief(creator, t, vids, out) + "\n\nReply with the playbook Markdown only, no preamble. Do not condense.")
+        out.write_text(clean_playbook(text) + skills.sources_table(vids))
+        db.stage_done(con, creator, stage, fp)
+
+
+def prep_playbooks(con, creator):
+    """Agent route: one brief per topic whose videos changed, in skills/<name>/_playbooks_work/.
+    Prints count, brief size, brief path and output path per brief."""
+    adopt_playbooks(con, creator)
+    n = 0
+    for t, vids, out, stage, fp, needed in playbook_jobs(con, creator):
+        if not needed:
+            continue
+        work = out.parent.parent.parent / "_playbooks_work"
+        work.mkdir(parents=True, exist_ok=True)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        brief = work / f"{out.stem}.md"
+        brief.write_text(playbook_brief(creator, t, vids, out, full_path=True))
+        print(f"{len(vids)}\t{brief.stat().st_size}\t{brief}\t{out}")
+        n += 1
+    log(f"playbooks-prep: {n} briefs")
+
+
+def finish_playbooks(con, creator):
+    """Agent route: take each playbook an agent wrote from a brief, record it as current, and
+    refresh the dated sources table on every playbook (plays change after stats-refresh)."""
+    done = 0
+    for _, vids, out, stage, fp, _ in playbook_jobs(con, creator):
+        brief = out.parent.parent.parent / "_playbooks_work" / f"{out.stem}.md"
+        if not out.exists():
+            log(f"playbook missing: {out}")
+            continue
+        text = out.read_text().split("\n\n## Sources (every video on this topic)")[0]
+        if brief.exists():
+            if out.stat().st_mtime < brief.stat().st_mtime:
+                log(f"playbook not rewritten since its brief: {out}")
+                continue
+            text = clean_playbook(text)
+            db.stage_done(con, creator, stage, fp)
+            brief.unlink()
+            done += 1
+        out.write_text(text.rstrip() + skills.sources_table(vids))
+    for work in (kb_dir(creator) / "skills").glob("*/_playbooks_work"):
+        if not any(work.iterdir()):
+            work.rmdir()
+        else:
+            log(f"playbooks-finish: briefs left without a playbook in {work}")
+    log(f"playbooks-finish: {done} agent playbooks recorded")
 
 
 def export(con, creator):

@@ -119,7 +119,7 @@ The default `skills` stage writes each `SKILL.md` with one model call. For large
 
 1. `insta2skill stage <user> skills-prep` writes each branch's references and an agent brief at `skills/<name>/_work/brief.md`.
 2. An agent reads the brief and writes `description.txt`, `body.md` and `evals.json` next to it, running the linter until it passes.
-3. `insta2skill stage <user> playbooks-prep` writes one brief per topic in `skills/<name>/_playbooks_work/`; an agent writes each playbook to the path the brief names.
+3. `insta2skill stage <user> playbooks-prep` writes a brief in `skills/<name>/_playbooks_work/` for each topic whose videos changed since its playbook was written. An agent writes each playbook to the path the brief names, and `playbooks-finish` records it and adds the dated sources table.
 4. `insta2skill stage <user> playbooks-finish skills-finish export` adds the dated sources tables, assembles every `SKILL.md`, builds the router and the search database, and exports.
 
 ## AI backends

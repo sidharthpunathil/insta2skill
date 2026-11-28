@@ -290,26 +290,6 @@ Material:
 """
 
 
-def playbook_briefs(creator, branch, videos_by_node, out_root: Path, as_of) -> list:
-    """One brief per topic with the topic's full material; agents write references/playbooks/<topic>.md."""
-    folder = out_root / skill_name(creator, branch["name"])
-    work = folder / "_playbooks_work"
-    work.mkdir(parents=True, exist_ok=True)
-    (folder / "references" / "playbooks").mkdir(parents=True, exist_ok=True)
-    made = []
-    for t in branch["children"]:
-        vids = topic_videos(t, videos_by_node)
-        if not vids:
-            continue
-        out = folder / "references" / "playbooks" / f"{slug(t['name'])}.md"
-        brief = work / f"{slug(t['name'])}.md"
-        brief.write_text(PLAYBOOK_SPEC.format(
-            creator=creator, topic=t["name"], description=t["description"], skill=folder.name,
-            count=len(vids), date_from=vids[-1].date, as_of=vids[0].date, out=out, material=digest(vids)))
-        made.append((brief, out, len(vids), brief.stat().st_size))
-    return made
-
-
 def sources_table(vids) -> str:
     rows = [f"| {posted(v)} | [{v.code}]({v.link}) | {v.title.replace('|', '/')} | {v.plays:,} |"
             for v in sorted(vids, key=lambda v: v.published_at, reverse=True)]
@@ -321,23 +301,6 @@ def topic_videos(t, videos_by_node):
     vids = list({v.code: v for nid in [t["id"]] + [c["id"] for c in t["children"]]
                  for v in videos_by_node.get(nid, [])}.values())
     return sorted(vids, key=lambda v: v.published_at, reverse=True)
-
-
-def finish_playbooks(creator, branch, videos_by_node, out_root: Path) -> list:
-    """Appends the dated sources table to each agent-written playbook; returns missing ones."""
-    folder = out_root / skill_name(creator, branch["name"])
-    missing = []
-    for t in branch["children"]:
-        vids = topic_videos(t, videos_by_node)
-        if not vids:
-            continue
-        f = folder / "references" / "playbooks" / f"{slug(t['name'])}.md"
-        if not f.exists():
-            missing.append(str(f))
-            continue
-        text = f.read_text().split("\n\n## Sources (every video on this topic)")[0].rstrip()
-        f.write_text(text + sources_table(vids))
-    return missing
 
 
 def playbook_section(folder: Path) -> str:
